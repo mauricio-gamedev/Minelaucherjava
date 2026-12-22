@@ -7,6 +7,31 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - name: Install pinned Android native toolchain
+        run: sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Compile ARM64 JNI smoke library before Gradle integration
+        run: |
+          set -euxo pipefail
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S app/src/main/cpp -B build/native-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native-arm64 --config Release --parallel 2
+          test -s build/native-arm64/libjvm_bridge.so
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/native-arm64/libjvm_bridge.so
+      - name: Audit JRE 21 Android ARM64 source archive (one-time checksum capture)
+        run: |
+          set -euxo pipefail
+          url="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz"
+          archive="$RUNNER_TEMP/jre21-android-arm64.tar.xz"
+          curl --fail --location --retry 3 --show-error "$url" --output "$archive"
+          test "$(stat -c '%s' "$archive")" = "28675516"
+          printf '%s  %s\n' "8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe" "$archive" | sha256sum --check -
+          echo "JRE21_SHA1=$(sha1sum "$archive" | awk '{print $1}')"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
       - run: |
