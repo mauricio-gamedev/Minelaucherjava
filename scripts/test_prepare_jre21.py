@@ -121,7 +121,7 @@ class PrepareJre21Tests(unittest.TestCase):
 
     def _aarch64_elf(self, payload: bytes) -> bytes:
         header = bytearray(64)
-        header[0:4] = b"\\x7fELF"
+        header[0:4] = bytes((127, 69, 76, 70))
         header[4] = 2
         header[5] = 1
         header[6] = 1
