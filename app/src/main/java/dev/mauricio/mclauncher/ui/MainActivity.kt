@@ -2,19 +2,172 @@ package dev.mauricio.mclauncher.ui
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.mauricio.mclauncher.device.DeviceProfile
+import dev.mauricio.mclauncher.download.MinecraftInstallProgress
+import dev.mauricio.mclauncher.instance.Instance
+import dev.mauricio.mclauncher.launch.DownloadVersionStep
 import dev.mauricio.mclauncher.renderer.RendererSelector
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private val downloadExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "minecraft-version-download")
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var activityDestroyed = false
+
+    private lateinit var downloadButton: Button
+    private lateinit var downloadProgress: ProgressBar
+    private lateinit var downloadStatus: TextView
+    private var downloadInProgress = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val p = DeviceProfile.detect(this)
-        setContentView(TextView(this).apply {
-            textSize = 18f
-            setPadding(48, 96, 48, 48)
-            text = "GPU: ${p.gpuName}\nRAM: ${p.ramMb} MB\nHeap sugerido: ${p.heapMb} MB\n" +
-                "Renderizadores: ${RendererSelector.candidates(p.gpu).joinToString { it.label }}"
+
+        val profile = DeviceProfile.detect(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 72, 48, 48)
+        }
+
+        root.addView(TextView(this).apply {
+            textSize = 20f
+            text = "MC Launcher"
         })
+
+        root.addView(TextView(this).apply {
+            textSize = 16f
+            setPadding(0, 24, 0, 32)
+            text = "GPU: ${profile.gpuName}\nRAM: ${profile.ramMb} MB\n" +
+                "Heap sugerido: ${profile.heapMb} MB\n" +
+                "Renderizadores: ${RendererSelector.candidates(profile.gpu).joinToString { it.label }}"
+        })
+
+        downloadButton = Button(this).apply {
+            text = "Baixar Minecraft 1.21.4"
+            setOnClickListener { startVersionDownload() }
+        }
+        root.addView(
+            downloadButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        downloadProgress = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        root.addView(
+            downloadProgress,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 20
+            }
+        )
+
+        downloadStatus = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 16, 0, 0)
+            text = "Pronto para baixar a versão 1.21.4."
+        }
+        root.addView(downloadStatus)
+
+        setContentView(ScrollView(this).apply {
+            addView(root)
+        })
+    }
+
+    private fun startVersionDownload() {
+        if (downloadInProgress) return
+
+        downloadInProgress = true
+        downloadButton.isEnabled = false
+        downloadProgress.visibility = View.VISIBLE
+        downloadProgress.isIndeterminate = true
+        downloadProgress.progress = 0
+        downloadStatus.text = "Consultando o manifesto da Mojang..."
+
+        val gameDirectory = File(filesDir, "minecraft")
+        val instance = Instance(
+            name = "Minecraft 1.21.4",
+            version = DOWNLOAD_VERSION
+        )
+        val step = DownloadVersionStep(
+            gameDirectory = gameDirectory,
+            onProgress = ::showDownloadProgress
+        )
+
+        downloadExecutor.execute {
+            try {
+                step.run(instance)
+                postDownloadUi {
+                    downloadInProgress = false
+                    downloadButton.isEnabled = true
+                    downloadProgress.isIndeterminate = false
+                    downloadProgress.progress = 100
+                    downloadStatus.text =
+                        "Minecraft $DOWNLOAD_VERSION baixado e verificado."
+                }
+            } catch (error: Exception) {
+                val message = error.message?.takeIf { it.isNotBlank() }
+                    ?: error.javaClass.simpleName
+                postDownloadUi {
+                    downloadInProgress = false
+                    downloadButton.isEnabled = true
+                    downloadProgress.isIndeterminate = false
+                    downloadStatus.text = "Erro no download: $message"
+                }
+            }
+        }
+    }
+
+    private fun showDownloadProgress(progress: MinecraftInstallProgress) {
+        postDownloadUi {
+            downloadProgress.isIndeterminate = false
+            downloadProgress.progress = if (progress.total > 0) {
+                progress.completed * 100 / progress.total
+            } else {
+                0
+            }
+            downloadStatus.text =
+                "Baixando ${progress.resource} (${progress.completed}/${progress.total})"
+        }
+    }
+
+    private fun postDownloadUi(action: () -> Unit) {
+        if (activityDestroyed) return
+        mainHandler.post {
+            if (!activityDestroyed) action()
+        }
+    }
+
+    override fun onDestroy() {
+        activityDestroyed = true
+        downloadExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val DOWNLOAD_VERSION = "1.21.4"
     }
 }
