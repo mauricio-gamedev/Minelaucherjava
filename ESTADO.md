@@ -18,7 +18,6 @@
 
 ## Validação pendente
 
-- GitHub Actions para a integração do botão e do teste recém-adicionado.
 - Teste do botão e do download real no Galaxy S21 FE 5G.
 - Classificadores nativos das bibliotecas: a etapa atual baixa bibliotecas comuns; os classificadores nativos ficam para a integração nativa/runtime.
 
