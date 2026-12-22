@@ -126,7 +126,7 @@ class MainActivity : Activity() {
                     downloadProgress.isIndeterminate = false
                     downloadProgress.progress = 100
                     downloadStatus.text =
-                        "Minecraft $DOWNLOAD_VERSION baixado e verificado."
+                        "Arquivos base de Minecraft $DOWNLOAD_VERSION baixados e SHA-1 verificados. Natives Android e runtime Java ainda pendentes."
                 }
             } catch (error: Exception) {
                 val message = error.message?.takeIf { it.isNotBlank() }
