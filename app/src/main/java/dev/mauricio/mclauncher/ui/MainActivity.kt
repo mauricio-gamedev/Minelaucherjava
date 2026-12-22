@@ -37,6 +37,27 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val profile = DeviceProfile.detect(this)
+        val rendererStatuses = RendererSelector.diagnostics(
+            profile.gpu,
+            File(applicationInfo.nativeLibraryDir)
+        )
+        val diagnosticText = buildString {
+            append("Diagnóstico do dispositivo\n")
+            append("GPU: ${profile.gpuName}\n")
+            append("RAM: ${profile.ramMb} MB\n")
+            append("Heap sugerido: ${profile.heapMb} MB\n")
+            append("Runtime Java 21: indisponível — JRE Android ARM64 ainda não integrado.\n")
+            append("JVM: indisponível — não há libjvm.so instalada nem ponte de carregamento JNI.\n")
+            append("Último erro nativo: nenhum teste executado; módulo C++ ainda ausente.\n")
+            append("Renderizadores:\n")
+            rendererStatuses.forEachIndexed { index, status ->
+                if (index > 0) append("\n")
+                append(status.renderer.label)
+                append(": ")
+                append(status.message)
+            }
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 72, 48, 48)
@@ -50,9 +71,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             textSize = 16f
             setPadding(0, 24, 0, 32)
-            text = "GPU: ${profile.gpuName}\nRAM: ${profile.ramMb} MB\n" +
-                "Heap sugerido: ${profile.heapMb} MB\n" +
-                "Renderizadores: ${RendererSelector.candidates(profile.gpu).joinToString { it.label }}"
+            text = diagnosticText
         })
 
         downloadButton = Button(this).apply {
