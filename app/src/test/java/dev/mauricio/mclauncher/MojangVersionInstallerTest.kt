@@ -50,7 +50,7 @@ class MojangVersionInstallerTest {
         assertEquals(1, fixture.calls(Fixture.CLIENT_URL))
         assertEquals(1, fixture.calls(Fixture.LIBRARY_URL))
         assertEquals(1, fixture.calls(Fixture.ASSET_INDEX_URL))
-        assertEquals(1, fixture.calls(Fixture.ASSET_URL))
+        assertEquals(1, fixture.calls(fixture.assetUrl))
     }
 
     @Test
@@ -136,7 +136,8 @@ class MojangVersionInstallerTest {
 
     private class Fixture(
         val responses: Map<String, ByteArray>,
-        val assetHash: String
+        val assetHash: String,
+        val assetUrl: String
     ) {
         private val counts = ConcurrentHashMap<String, AtomicInteger>()
 
@@ -153,7 +154,6 @@ class MojangVersionInstallerTest {
             const val CLIENT_URL = "https://downloads.test/client.jar"
             const val LIBRARY_URL = "https://downloads.test/library.jar"
             const val ASSET_INDEX_URL = "https://meta.test/assets.json"
-            const val ASSET_URL = "https://resources.download.minecraft.net/ab/abcdef0123456789abcdef0123456789abcdef01"
 
             fun create(
                 clientShaOverride: String? = null,
@@ -167,6 +167,7 @@ class MojangVersionInstallerTest {
                 val clientHash = clientShaOverride ?: sha1(clientBytes)
                 val libraryHash = sha1(libraryBytes)
                 val assetHash = sha1(assetBytes)
+                val assetUrl = "https://resources.download.minecraft.net/" + assetHash.take(2) + "/" + assetHash
 
                 val versionJson = """
                     {
@@ -215,9 +216,10 @@ class MojangVersionInstallerTest {
                         CLIENT_URL to clientBytes,
                         LIBRARY_URL to libraryBytes,
                         ASSET_INDEX_URL to assetIndexJson(assetHash).toByteArray(),
-                        ASSET_URL to assetBytes
+                        assetUrl to assetBytes
                     ) + extraResponses,
-                    assetHash
+                    assetHash,
+                    assetUrl
                 )
             }
 
