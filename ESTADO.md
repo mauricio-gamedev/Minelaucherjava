@@ -4,7 +4,7 @@
 **Tarefa do README:** 1 — download da versão.
 **Último commit de interface:** `4eed6cc` (mensagem de conclusão esclarecida).
 **Teste no aparelho:** o usuário confirmou no Galaxy S21 FE 5G que o botão concluiu a operação; o screenshot mostra a mensagem de sucesso, GPU Mali-G78, RAM 5289 MB e heap sugerido de 1851 MB.
-**CI antes do último ajuste textual:** run #19, build concluído com sucesso. O ajuste textual atual deve ser validado no próximo run.
+**CI do commit de auditoria:** run #21, concluído com sucesso; `:app:testDebugUnitTest` e `:app:assembleDebug` passaram. APK `app-debug` gerado no artefato [run #21](https://github.com/mauricio-gamedev/Minelaucherjava/actions/runs/51030487917).
 
 ## O que o botão faz
 
