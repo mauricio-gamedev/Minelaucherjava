@@ -1,58 +1,62 @@
 # Estado atual do projeto
 
-**Branch:** `feature/mojang-version-download`
+**Branch:** feature/mojang-version-download
 **Tarefa do README:** 1 — download da versão.
-**Último commit de interface:** `4eed6cc` (mensagem de conclusão esclarecida).
-**Teste no aparelho:** o usuário confirmou no Galaxy S21 FE 5G que o botão concluiu a operação; o screenshot mostra a mensagem de sucesso, GPU Mali-G78, RAM 5289 MB e heap sugerido de 1851 MB.
-**CI do commit de auditoria:** run #21, concluído com sucesso; `:app:testDebugUnitTest` e `:app:assembleDebug` passaram. APK `app-debug` gerado no artefato [run #21](https://github.com/mauricio-gamedev/Minelaucherjava/actions/runs/51030487917).
+**Milestone 4:** bloqueado; ainda não existe runtime Java Android nem inicialização nativa.
+**Última auditoria:** as correções atuais tornam o diagnóstico honesto sobre os renderizadores não empacotados.
+**Teste em aparelho:** o download já foi confirmado pelo usuário no Galaxy S21 FE 5G. O teste de JVM/JNI ainda NÃO foi executado no aparelho.
 
-## O que o botão faz
+## Estado do NDK / CMake / JNI
 
-O botão chama `DownloadVersionStep` com a versão `1.21.4`. A etapa usa `MojangVersionInstaller` e o transporte padrão é `HttpURLConnection` com HTTPS, redirects permitidos apenas enquanto a URL final continuar em HTTPS, timeout de conexão de 15 s e leitura de 60 s.
+- app/build.gradle.kts ainda não declara ndkVersion, externalNativeBuild ou caminho de CMake.
+- Não existe app/src/main/cpp/CMakeLists.txt.
+- Não existe jvm_bridge.cpp nem launcher_bridge.cpp.
+- Não existe módulo JNI implementado.
+- Nenhuma chamada a JNI_CreateJavaVM, dlopen(libjvm.so) ou JLI_Launch está integrada ao projeto.
 
-O fluxo de rede é real; não há delay artificial nem respostas fixas no código de produção. Os testes unitários injetam respostas em memória para que o teste não dependa da internet.
+## Runtime Java 21
 
-## URLs acessadas
+- Não existe JRE 21 Android ARM64 dentro do repositório ou instalado pelo launcher.
+- Não existe libjvm.so fornecida pelo projeto.
+- Não existe gerenciador de runtime para baixar, validar, extrair e preparar JRE 21.
+- Minecraft 1.21.4 exige Java 21; a execução do jogo permanece indisponível até a integração de runtime Android compatível e sua prova no S21 FE.
 
-- Manifesto oficial v2: `https://piston-meta.mojang.com/mc/game/version_manifest_v2.json`.
-- JSON de `1.21.4`: URL do campo `url` da entrada cujo `id` é `1.21.4` no manifesto; SHA-1 conferido com o campo `sha1` da mesma entrada.
-- Client JAR: URL do campo `downloads.client.url` do JSON da versão.
-- Bibliotecas comuns: URL de cada `downloads.artifact.url`. Quando ausente, o código compõe a URL usando `library.url` ou a base `https://libraries.minecraft.net/` mais o caminho Maven.
-- Índice de assets: URL do campo `assetIndex.url`.
-- Objetos de assets: `https://resources.download.minecraft.net/<dois-primeiros-caracteres-do-sha1>/<sha1-completo>`.
+## Renderizadores
 
-As URLs da versão, do client, das bibliotecas e do índice não são fixadas no app: são obtidas dos metadados oficiais recebidos a cada instalação.
+- Nenhum binário renderer está empacotado no projeto.
+- Não há app/src/main/jniLibs/arm64-v8a/ nem .so de MobileGlues, LTW, Krypton ou Zink.
+- MobileGlues e LTW têm nomes de biblioteca conhecidos pelas respectivas documentações (libmobileglues.so, libltw.so), mas esses binários não foram compilados nem adicionados.
+- O SONAME Android ARM64 do Krypton Wrapper não foi confirmado; o código não adivinha o nome.
+- RendererSelector.candidates() representa somente ordem de preferência, não disponibilidade.
+- RendererSelector.diagnostics() verifica a presença de arquivos não vazios no nativeLibraryDir. Presença não significa ABI validada nem inicialização bem-sucedida.
+- Para Mali, a ordem de preferência continua MobileGlues, LTW e Krypton Wrapper. O diagnóstico apresenta cada um como indisponível quando falta o binário ou o SONAME.
+- Nenhum renderer é carregado ou inicializado nesta etapa.
 
-## Arquivos e integridade
+## Diagnóstico na MainActivity
 
-Diretório-base: `File(filesDir, "minecraft")`, dentro do armazenamento privado do app (`/data/user/0/dev.mauricio.mclauncher/files/minecraft` em uma instalação Android padrão).
+A área de diagnóstico mostra GPU, RAM, heap, estado indisponível do JRE 21/JVM, estado de integração nativa e o estado dos binários de renderer. Ela não afirma que qualquer renderer esteja carregado.
 
-Estrutura produzida pela etapa:
-- `versions/1.21.4/1.21.4.json`
-- `versions/1.21.4/1.21.4.jar`
-- `libraries/<caminho informado nos metadados>`
-- `assets/indexes/<id-do-índice>.json`
-- `assets/objects/<prefixo-sha1>/<sha1>`
+## Downloader da versão
 
-O código verifica SHA-1 do JSON da versão, client JAR, artifacts comuns das bibliotecas, índice de assets e cada objeto de asset. Quando o metadado fornece tamanho, ele também confere o tamanho. Um arquivo já existente só é reutilizado depois de conferir novamente o SHA-1 (e o tamanho quando disponível). Novos arquivos passam por `.part`; só são promovidos ao nome final após validação. O manifesto principal não possui um SHA-1 próprio no endpoint e, portanto, não recebe essa verificação.
+O botão chama DownloadVersionStep para Minecraft 1.21.4. O transporte de produção usa HTTPS real, valida SHA-1 do JSON de versão, client JAR, libraries comuns, índice e objetos de assets, e armazena os arquivos em filesDir/minecraft.
 
-## Limites confirmados
+O instalador ainda não baixa classifiers/natives nem prepara runtime Java.
 
-- **Bibliotecas comuns:** baixadas de acordo com as regras de plataforma do JSON, com verificação de SHA-1.
-- **Assets:** o código baixa o índice e os objetos únicos listados nele, com verificação de SHA-1. Arquivos íntegros já presentes no cache são reutilizados.
-- **Natives:** ainda não são baixados. O código não seleciona `downloads.classifiers`, não processa `natives` do JSON e não extrai JARs nativos. Essa ausência é explícita no código atual; a mensagem de conclusão agora também informa que os natives Android continuam pendentes.
-- **Runtime Java:** não é baixado ou preparado nesta tarefa.
-- **Execução do jogo:** ainda não implementada. O botão apenas conclui a etapa de download da versão.
+## Permissões Android
 
-O screenshot confirma a conclusão da operação na interface, mas não apresenta listagem dos arquivos nem captura do tráfego; a presença e o conteúdo exato de cada arquivo no aparelho não foram inspecionados diretamente.
+AndroidManifest.xml declara android.permission.INTERNET. Não são necessárias permissões de armazenamento compartilhado para o downloader atual, pois os arquivos são gravados no armazenamento privado do aplicativo em filesDir.
 
-## Diagnóstico preservado
+## Testes e validação
 
-A tela continua usando `DeviceProfile.detect()` para detectar GPU e RAM e `RendererSelector.candidates()` para apresentar os renderizadores. Para GPU Mali, a lista continua sendo `MobileGlues, LTW, Krypton Wrapper`. Os arquivos `DeviceProfile.kt` e `Renderer.kt` não foram alterados.
+- RendererAvailabilityTest foi adicionado primeiro e o run #23 falhou como esperado porque a API de diagnóstico ainda não existia naquele commit.
+- A implementação foi adicionada depois para satisfazer esse teste; aguardar o CI do commit atual.
+- O critério para avançar continua sendo um teste real de inicialização de JVM/runtime Android no Galaxy S21 FE, com classe Java trivial e log mostrado na tela. Esse teste não foi executado.
+- Não declarar Minecraft executável até o runtime e a ponte nativa serem validados no aparelho.
 
-## Validação e decisões
+## Limites e decisões
 
-- O teste de integração da etapa e os testes do instalador usam respostas simuladas em memória; isso não simula a execução de produção.
-- O CI anterior ao ajuste de texto passou em `:app:testDebugUnitTest` e `:app:assembleDebug`; aguardar o resultado do run acionado pelo commit atual.
-- Nenhuma nova tela foi criada.
-- Nenhuma alteração foi feita em `main`; não foi feito merge.
+- Não foi criado placeholder de .so.
+- Não foi escolhido ou empacotado um JRE externo nesta correção.
+- Nenhuma nova tela separada foi criada; apenas o bloco de diagnóstico existente foi corrigido.
+- DeviceProfile.kt permanece inalterado.
+- Nenhuma alteração foi feita em main; não foi feito merge.
