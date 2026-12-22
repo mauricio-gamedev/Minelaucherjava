@@ -9,11 +9,21 @@ interface LaunchStep {
 }
 
 class LaunchPipeline(private val steps: List<LaunchStep>) {
-    fun launch(instance: Instance, onStatus: (String) -> Unit) {
-        if (steps.isEmpty()) return onStatus("Inicialização ainda não implementada")
+    /** Retorna true só se todas as etapas terminarem. Chamar fora da thread principal. */
+    fun launch(instance: Instance, onStatus: (String) -> Unit): Boolean {
+        if (steps.isEmpty()) {
+            onStatus("Inicialização ainda não implementada")
+            return false
+        }
         for (step in steps) {
             onStatus(step.name)
-            step.run(instance)
+            try {
+                step.run(instance)
+            } catch (e: Exception) {
+                onStatus("Falha em ${step.name}: ${e.message}")
+                return false
+            }
         }
+        return true
     }
 }
