@@ -267,11 +267,16 @@ def is_aarch64_elf(path: Path) -> bool:
     return machine == 183
 
 
-def package_native_libraries(java_home: Path, destination: Path) -> tuple[Path, list[Path]]:
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True)
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
+
+def package_native_libraries(java_home: Path, destination: Path) -> tuple[Path, list[Path]]:
+    java_home = java_home.resolve(strict=True)
     libraries = sorted(
         path for path in java_home.rglob("*.so")
         if path.is_file()
@@ -284,29 +289,58 @@ def package_native_libraries(java_home: Path, destination: Path) -> tuple[Path, 
         paths = [str(path.relative_to(java_home)) for path in jvm_libraries]
         raise ValueError(f"Expected exactly one libjvm.so; found {paths}")
 
-    copied: list[Path] = []
-    names: set[str] = set()
+    grouped: dict[str, list[tuple[Path, Path, str]]] = {}
     for library in libraries:
         real_library = library.resolve(strict=True)
-        if java_home.resolve() not in real_library.parents:
+        if java_home not in real_library.parents:
             raise ValueError(f"Native library symlink escapes Java home: {library}")
-        if library.name in names:
-            raise ValueError(
-                f"Duplicate native library basename would collide in nativeLibraryDir: {library.name}"
-            )
-        names.add(library.name)
         if not is_aarch64_elf(real_library):
             raise ValueError(f"Native library is not ELF64 AArch64: {library} -> {real_library}")
-        output = destination / library.name
+        grouped.setdefault(library.name, []).append(
+            (library, real_library, sha256_file(real_library))
+        )
+
+    selected: list[tuple[str, Path, str]] = []
+    for basename, candidates in sorted(grouped.items()):
+        hashes = {candidate[2] for candidate in candidates}
+        if len(hashes) != 1:
+            details = [
+                f"{source.relative_to(java_home).as_posix()} sha256={digest}"
+                for source, _, digest in candidates
+            ]
+            raise ValueError(
+                "Duplicate native library basename with different contents: "
+                f"{basename}: " + "; ".join(details)
+            )
+
+        source, real_library, digest = candidates[0]
+        if len(candidates) > 1:
+            duplicate_paths = [
+                candidate[0].relative_to(java_home).as_posix()
+                for candidate in candidates
+            ]
+            print(
+                f"JRE_NATIVE_DEDUP_IDENTICAL basename={basename} "
+                f"sha256={digest} paths={duplicate_paths}"
+            )
+        selected.append((basename, real_library, digest))
+
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+
+    copied: list[Path] = []
+    for basename, real_library, _ in selected:
+        output = destination / basename
         shutil.copyfile(real_library, output)
         output.chmod(0o444)
         copied.append(output)
 
     jvm_copy = destination / "libjvm.so"
     if not jvm_copy.is_file():
+        shutil.rmtree(destination, ignore_errors=True)
         raise ValueError("libjvm.so was not staged in nativeLibraryDir")
     return jvm_libraries[0].resolve(strict=True), copied
-
 
 def describe_layout(root: Path, java_home: Path, jvm_path: Path, libraries: list[Path]) -> str:
     relative_home = java_home.relative_to(root)
