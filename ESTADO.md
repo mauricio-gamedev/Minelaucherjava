@@ -1,7 +1,7 @@
 # Estado do projeto
 
 **Tarefa atual:** 1 (download da versão)
-**Build:** CI verde no commit-base `25f86a32`; validação da integração da interface pendente.
+**Build:** CI verde para o código do botão no commit `ad1ba00`; `:app:testDebugUnitTest` e `:app:assembleDebug` passaram. Os commits seguintes alteraram apenas este arquivo de estado.
 **Testado no aparelho:** somente a tela de diagnóstico (Mali-G78, RAM 5289 MB, heap 1851 MB). O novo botão ainda não foi validado no S21 FE.
 
 ## Implementado
