@@ -43,11 +43,11 @@ class PrepareJre21Tests(unittest.TestCase):
                 ("lib/server/libjvm.so", "file", b"native binary test bytes"),
                 ("lib/modules", "file", b"modules"),
                 ("release", "file", b'JAVA_VERSION="21"\n'),
-                ("shared", "directory", b""),
-                ("shared/ADDITIONAL_LICENSE_INFO", "file", b"license"),
+                ("legal/java.base", "directory", b""),
+                ("legal/java.base/ADDITIONAL_LICENSE_INFO", "file", b"license"),
                 ("legal", "directory", b""),
                 ("legal/jdk.dynalink", "directory", b""),
-                ("legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO", "symlink", b"../shared/ADDITIONAL_LICENSE_INFO"),
+                ("legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO", "symlink", b"../java.base/ADDITIONAL_LICENSE_INFO"),
             ])
 
             extracted = prepare_jre21.extract_tar_xz(archive, destination)
