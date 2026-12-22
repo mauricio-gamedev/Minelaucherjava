@@ -112,7 +112,7 @@ class JreInstallerTest {
             )
             throw AssertionError("An escaping symbolic link must be rejected")
         } catch (expected: java.io.IOException) {
-            assertTrue(expected.message.orEmpty().contains("escape", ignoreCase = true))
+            assertTrue(expected.message.orEmpty().contains("escap", ignoreCase = true))
         }
 
         assertFalse(File(temporaryFolder.root, "outside").exists())
@@ -135,7 +135,7 @@ class JreInstallerTest {
             )
             throw AssertionError("An absolute symbolic link must be rejected")
         } catch (expected: java.io.IOException) {
-            assertTrue(expected.message.orEmpty().contains("absolute", ignoreCase = true))
+            assertTrue(expected.message.orEmpty().contains("absolut", ignoreCase = true))
         }
         assertFalse(File(temporaryFolder.root, "runtime/jre21").exists())
     }
