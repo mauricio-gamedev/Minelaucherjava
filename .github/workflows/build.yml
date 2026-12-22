@@ -5,49 +5,48 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+
       - name: Install pinned Android native toolchain
         run: |
           set -euxo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" "cmake;3.22.1" || sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
-      - name: Compile ARM64 JNI smoke library before Gradle integration
-        run: |
-          set -euxo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          NDK="${SDK_ROOT}/ndk/27.2.12479018"
-          cmake -S app/src/main/cpp -B build/native-arm64 \
-            -DCMAKE_TOOLCHAIN_FILE="${NDK}/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-26 \
-            -DANDROID_STL=c++_shared \
-            -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/native-arm64 --config Release --parallel 2
-          test -s build/native-arm64/libjvm_bridge.so
-          "${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/native-arm64/libjvm_bridge.so
-      - name: Audit JRE 21 Android ARM64 source archive (one-time checksum capture)
-        run: |
-          set -euxo pipefail
-          url="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz"
-          archive="$RUNNER_TEMP/jre21-android-arm64.tar.xz"
-          curl --fail --location --retry 3 --show-error "$url" --output "$archive"
-          test "$(stat -c '%s' "$archive")" = "28675516"
-          printf '%s  %s\n' "8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe" "$archive" | sha256sum --check -
-          echo "JRE21_SHA1=$(sha1sum "$archive" | awk '{print $1}')"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
+
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
-      - run: |
-          set -o pipefail
-          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon 2>&1 | tee build.log
-      - name: Mostrar o erro
-        if: failure()
+
+      - name: testDebugUnitTest
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: assembleDebug
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Verify ARM64 JNI library inside APK
         run: |
-          if [[ -f build.log ]]; then
-            msg=$(grep -E -A16 '^e: |What went wrong|Test.*FAILED' build.log | head -50 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error::$msg"
-          else
-            echo "::error::Falha antes do Gradle; consulte a etapa anterior."
-          fi
-      - uses: actions/upload-artifact@v4
-        with: { name: app-debug, path: app/build/outputs/apk/debug/app-debug.apk }
+          set -euxo pipefail
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F 'lib/arm64-v8a/libjvm_bridge.so'
+
+      - name: assembleDebugAndroidTest
+        run: gradle :app:assembleDebugAndroidTest --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Android instrumentation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-androidTest
+          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error

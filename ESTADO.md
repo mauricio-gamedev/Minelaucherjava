@@ -1,62 +1,97 @@
 # Estado atual do projeto
 
-**Branch:** feature/mojang-version-download
-**Tarefa do README:** 1 — download da versão.
-**Milestone 4:** bloqueado; ainda não existe runtime Java Android nem inicialização nativa.
-**Última auditoria:** as correções atuais tornam o diagnóstico honesto sobre os renderizadores não empacotados.
-**Teste em aparelho:** o download já foi confirmado pelo usuário no Galaxy S21 FE 5G. O teste de JVM/JNI ainda NÃO foi executado no aparelho.
+**Branch:** feature/mojang-version-download  
+**Tarefa concluída anteriormente:** download da versão Mojang, com validação SHA-1.  
+**Estado atual:** ponte JNI mínima integrada ao build ARM64; inicialização da JVM e execução do jogo continuam indisponíveis.  
+**Aparelho alvo:** Galaxy S21 FE 5G, ABI arm64-v8a.
 
-## Estado do NDK / CMake / JNI
+## Build nativo
 
-- app/build.gradle.kts ainda não declara ndkVersion, externalNativeBuild ou caminho de CMake.
-- Não existe app/src/main/cpp/CMakeLists.txt.
-- Não existe jvm_bridge.cpp nem launcher_bridge.cpp.
-- Não existe módulo JNI implementado.
-- Nenhuma chamada a JNI_CreateJavaVM, dlopen(libjvm.so) ou JLI_Launch está integrada ao projeto.
+- `app/src/main/cpp/CMakeLists.txt` compila o código nativo existente.
+- `app/src/main/cpp/jvm_bridge.cpp` exporta a função JNI que soma dois inteiros.
+- `app/build.gradle.kts` fixa NDK `27.2.12479018`, CMake `3.22.1` e integra o caminho do CMake com o Android Gradle Plugin.
+- O build produz e empacota `libjvm_bridge.so` para `arm64-v8a`; o binário é gerado no build, não versionado como arquivo .so.
+- `NativeBridge.kt` carrega a biblioteca e expõe `add(left, right)`.
+- A MainActivity executa `add(19, 23)` ao abrir e mostra o resultado ou o erro na área de diagnóstico.
+- `NativeBridgeInstrumentedTest` carrega a biblioteca empacotada e verifica que a chamada retorna 42.
+- O workflow compila também o APK de instrumentação. A execução do teste instrumentado no aparelho físico ainda está pendente.
 
-## Runtime Java 21
+## Verificação nativa anterior à integração Gradle
 
-- Não existe JRE 21 Android ARM64 dentro do repositório ou instalado pelo launcher.
-- Não existe libjvm.so fornecida pelo projeto.
-- Não existe gerenciador de runtime para baixar, validar, extrair e preparar JRE 21.
-- Minecraft 1.21.4 exige Java 21; a execução do jogo permanece indisponível até a integração de runtime Android compatível e sua prova no S21 FE.
+O GitHub Actions run #28 compilou o CMake diretamente com NDK `27.2.12479018`, ABI `arm64-v8a`, plataforma Android 26 e CMake `3.22.1`.
+
+O arquivo gerado passou na verificação de existência/tamanho e o `llvm-readelf` confirmou:
+
+`Machine: AArch64`
+
+Esse run comprovou a compilação isolada da biblioteca antes de adicionar `externalNativeBuild` ao Gradle. O run de CI da integração Gradle é acompanhado separadamente.
+
+## Fonte escolhida do JRE 21 Android ARM64
+
+Release upstream: https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/tag/download_jre21
+
+Arquivo:
+https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz
+
+- Tamanho exato: 28.675.516 bytes.
+- SHA-1 calculado do arquivo baixado no GitHub Actions: `524b8e71aa39dbceedfa4c24149886607aa19387`.
+- SHA-256 publicado pelo GitHub Release e conferido pelo Actions: `8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe`.
+- O repositório upstream documenta builds OpenJDK 17/21 para Android AArch64, baseados no projeto Java for Android/PojavLauncher.
+
+A fonte foi selecionada e os hashes foram verificados. O app ainda NÃO baixa, extrai ou instala esse arquivo. O JRE não está no repositório nem no APK. O downloader futuro deverá usar HTTPS, arquivo temporário `.part`, validar tamanho e hashes antes de promover o arquivo e extrair para o armazenamento privado do app com proteção contra path traversal.
+
+## Inicialização da JVM
+
+- `JNI_CreateJavaVM` ainda não está implementado.
+- A biblioteca `libjvm.so` do JRE externo ainda não foi baixada nem instalada pelo app.
+- Nenhuma JVM é iniciada pelo teste atual; ele valida apenas o carregamento do bridge JNI e a chamada nativa trivial.
+- O teste de classe Java trivial dentro de uma JVM JRE 21 no Galaxy S21 FE ainda não foi executado.
+- Não declarar Minecraft executável até o runtime, natives, renderizador e inicialização da JVM serem integrados e testados no aparelho.
 
 ## Renderizadores
 
-- Nenhum binário renderer está empacotado no projeto.
-- Não há app/src/main/jniLibs/arm64-v8a/ nem .so de MobileGlues, LTW, Krypton ou Zink.
-- MobileGlues e LTW têm nomes de biblioteca conhecidos pelas respectivas documentações (libmobileglues.so, libltw.so), mas esses binários não foram compilados nem adicionados.
-- O SONAME Android ARM64 do Krypton Wrapper não foi confirmado; o código não adivinha o nome.
-- RendererSelector.candidates() representa somente ordem de preferência, não disponibilidade.
-- RendererSelector.diagnostics() verifica a presença de arquivos não vazios no nativeLibraryDir. Presença não significa ABI validada nem inicialização bem-sucedida.
-- Para Mali, a ordem de preferência continua MobileGlues, LTW e Krypton Wrapper. O diagnóstico apresenta cada um como indisponível quando falta o binário ou o SONAME.
-- Nenhum renderer é carregado ou inicializado nesta etapa.
+- Nenhum binário de renderer está empacotado.
+- MobileGlues e LTW têm SONAMEs conhecidos nas respectivas documentações, mas seus binários não estão presentes.
+- O SONAME Android ARM64 do Krypton Wrapper permanece não confirmado; nenhum nome de biblioteca foi inventado.
+- Zink também não possui binário configurado neste projeto.
+- `RendererSelector.candidates()` indica apenas ordem de preferência; `diagnostics()` continua marcando os renderizadores sem binário como indisponíveis.
+- Nenhum renderer é carregado ou inicializado.
 
-## Diagnóstico na MainActivity
+## Downloader e permissões
 
-A área de diagnóstico mostra GPU, RAM, heap, estado indisponível do JRE 21/JVM, estado de integração nativa e o estado dos binários de renderer. Ela não afirma que qualquer renderer esteja carregado.
+O botão chama `DownloadVersionStep` para Minecraft 1.21.4. O instalador usa HTTPS, verifica SHA-1 dos metadados, client JAR, libraries comuns e assets, e guarda os arquivos em `filesDir/minecraft`.
 
-## Downloader da versão
+O instalador ainda não baixa classifiers/natives do jogo nem instala o JRE.
 
-O botão chama DownloadVersionStep para Minecraft 1.21.4. O transporte de produção usa HTTPS real, valida SHA-1 do JSON de versão, client JAR, libraries comuns, índice e objetos de assets, e armazena os arquivos em filesDir/minecraft.
+AndroidManifest.xml declara `android.permission.INTERNET`. Não são necessárias permissões de armazenamento compartilhado porque os arquivos atuais são gravados no armazenamento privado do aplicativo.
 
-O instalador ainda não baixa classifiers/natives nem prepara runtime Java.
+## GitHub Actions
 
-## Permissões Android
+O workflow instala NDK `27.2.12479018` e CMake `3.22.1`, executa separadamente:
 
-AndroidManifest.xml declara android.permission.INTERNET. Não são necessárias permissões de armazenamento compartilhado para o downloader atual, pois os arquivos são gravados no armazenamento privado do aplicativo em filesDir.
+- `gradle :app:testDebugUnitTest --no-daemon`
+- `gradle :app:assembleDebug --no-daemon`
+- `gradle :app:assembleDebugAndroidTest --no-daemon`
 
-## Testes e validação
+Depois verifica se `libjvm_bridge.so` está dentro do APK e envia o APK principal e o APK instrumentado como artifacts distintos.
 
-- RendererAvailabilityTest foi adicionado primeiro e o run #23 falhou como esperado porque a API de diagnóstico ainda não existia naquele commit.
-- A implementação foi adicionada depois para satisfazer esse teste; aguardar o CI do commit atual.
-- O critério para avançar continua sendo um teste real de inicialização de JVM/runtime Android no Galaxy S21 FE, com classe Java trivial e log mostrado na tela. Esse teste não foi executado.
-- Não declarar Minecraft executável até o runtime e a ponte nativa serem validados no aparelho.
+## Teste pendente no Galaxy S21 FE
 
-## Limites e decisões
+Depois de baixar os dois artifacts do Actions e instalar ambos no aparelho, executar:
 
-- Não foi criado placeholder de .so.
-- Não foi escolhido ou empacotado um JRE externo nesta correção.
-- Nenhuma nova tela separada foi criada; apenas o bloco de diagnóstico existente foi corrigido.
-- DeviceProfile.kt permanece inalterado.
-- Nenhuma alteração foi feita em main; não foi feito merge.
+```sh
+adb install -r app-debug.apk
+adb install -r app-debug-androidTest.apk
+adb shell am instrument -w -r \
+  -e class dev.mauricio.mclauncher.NativeBridgeInstrumentedTest \
+  dev.mauricio.mclauncher.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+O teste instrumentado ainda não foi executado no aparelho físico. A tela principal também apresenta o resultado do smoke test JNI ao iniciar o app.
+
+## Limites desta etapa
+
+- Nenhuma chamada a `JNI_CreateJavaVM` foi adicionada.
+- Nenhum JRE ou renderer externo foi copiado para o projeto.
+- Nenhuma biblioteca Krypton com SONAME presumido foi adicionada.
+- Nenhuma alteração foi feita em `main`; não foi feito merge.

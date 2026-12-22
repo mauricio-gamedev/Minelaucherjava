@@ -14,6 +14,7 @@ import dev.mauricio.mclauncher.device.DeviceProfile
 import dev.mauricio.mclauncher.download.MinecraftInstallProgress
 import dev.mauricio.mclauncher.instance.Instance
 import dev.mauricio.mclauncher.launch.DownloadVersionStep
+import dev.mauricio.mclauncher.nativebridge.NativeBridge
 import dev.mauricio.mclauncher.renderer.RendererSelector
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -41,14 +42,32 @@ class MainActivity : Activity() {
             profile.gpu,
             File(applicationInfo.nativeLibraryDir)
         )
+        val nativeBridgeStatus = try {
+            val result = NativeBridge().add(19, 23)
+            if (result == 42) {
+                "OK — NativeBridge.add(19, 23) = 42."
+            } else {
+                "FALHA — NativeBridge.add(19, 23) retornou $result; esperado 42."
+            }
+        } catch (error: LinkageError) {
+            val detail = error.cause?.message
+                ?: error.message
+                ?: error.javaClass.simpleName
+            "FALHA — ${error.javaClass.simpleName}: $detail"
+        } catch (error: Exception) {
+            val detail = error.message?.takeIf { it.isNotBlank() }
+                ?: error.javaClass.simpleName
+            "FALHA — ${error.javaClass.simpleName}: $detail"
+        }
+
         val diagnosticText = buildString {
             append("Diagnóstico do dispositivo\n")
             append("GPU: ${profile.gpuName}\n")
             append("RAM: ${profile.ramMb} MB\n")
             append("Heap sugerido: ${profile.heapMb} MB\n")
-            append("Runtime Java 21: indisponível — JRE Android ARM64 ainda não integrado.\n")
-            append("JVM: indisponível — não há libjvm.so instalada nem ponte de carregamento JNI.\n")
-            append("Último erro nativo: nenhum teste executado; módulo C++ ainda ausente.\n")
+            append("Teste JNI: $nativeBridgeStatus\n")
+            append("Runtime Java 21 ARM64: não instalado — download e extração ainda não implementados.\n")
+            append("JVM: indisponível — JNI_CreateJavaVM ainda não foi implementado.\n")
             append("Renderizadores:\n")
             rendererStatuses.forEachIndexed { index, status ->
                 if (index > 0) append("\n")
