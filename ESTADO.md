@@ -10,9 +10,9 @@
 - Leitura do manifesto v2 da Mojang e do JSON da versão.
 - Download do client JAR, bibliotecas comuns e assets com verificação de SHA-1.
 - Arquivos temporários `.part`, promoção após validação e reaproveitamento de arquivos íntegros.
-- `DownloadVersionStep` integrado à `MainActivity) por botão para Minecraft 1.21.4.
+- `DownloadVersionStep` integrado à `MainActivity` por botão para Minecraft 1.21.4.
 - Download executado em `ExecutorService`, fora da thread principal.
-- Progresso apresentado na interface por `Handler) da thread principal.
+- Progresso apresentado na interface por `Handler` da thread principal.
 - Falhas apresentadas na interface com a mensagem da exceção.
 - Teste automatizado de `DownloadVersionStep` com progresso e respostas de rede simuladas.
 
