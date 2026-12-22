@@ -20,6 +20,20 @@ jobs:
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1"
 
+      - name: Test secure JRE archive preparation
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Download, verify and stage JRE 21 Android ARM64 native libraries
+        run: |
+          set -euxo pipefail
+          archive="$RUNNER_TEMP/jre21-android-arm64.tar.xz"
+          url="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz"
+          curl --fail --location --retry 3 --show-error "$url" --output "$archive"
+          python3 scripts/prepare_jre21.py \
+            --archive "$archive" \
+            --extract-dir "$RUNNER_TEMP/jre21-layout" \
+            --jni-libs-dir app/src/main/jniLibs/arm64-v8a
+
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
 
@@ -29,10 +43,11 @@ jobs:
       - name: assembleDebug
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Verify ARM64 JNI library inside APK
+      - name: Verify JRE 21 and ARM64 JNI libraries inside APK
         run: |
           set -euxo pipefail
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F 'lib/arm64-v8a/libjvm_bridge.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F 'lib/arm64-v8a/libjvm.so'
 
       - name: assembleDebugAndroidTest
         run: gradle :app:assembleDebugAndroidTest --no-daemon
