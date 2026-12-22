@@ -1,11 +1,12 @@
 # Estado do projeto
 
 **Tarefa atual:** 1 (download da versão)
-**Build:** não confirmado
-**Testado no aparelho:** nada
+**Build:** APK gerado e instalado
+**Testado no aparelho:** só a tela de diagnóstico (Mali-G78, RAM 5289 MB, heap 1851 MB)
 
 ## Concluído
 - Esqueleto e revisão inicial
+- Detecção de GPU e RAM no S21 FE 5G
 
 ## Problemas abertos
 - Nenhum registrado
