@@ -675,6 +675,8 @@ class JreInstaller(
         logger(message)
     }
 
+    private fun File.isSymbolicLink(): Boolean = Files.isSymbolicLink(toPath())
+
     private fun ByteArray.toHex(): String =
         joinToString("") { "%02x".format(it) }
 
