@@ -40,9 +40,9 @@ class PrepareJre21Tests(unittest.TestCase):
                 ("bin/java", "file", b"java executable"),
                 ("lib", "directory", b""),
                 ("lib/server", "directory", b""),
-                ("lib/server/libjvm.so", "file", b"ELF placeholder for extraction-only test"),
+                ("lib/server/libjvm.so", "file", b"test fixture bytes, not an ELF"),
                 ("lib/modules", "file", b"modules"),
-                ("release", "file", b"JAVA_VERSION=\\"21\\"\n"),
+                ("release", "file", b'JAVA_VERSION="21"\n'),
             ])
 
             extracted = prepare_jre21.extract_tar_xz(archive, destination)
