@@ -29,7 +29,7 @@ class PrepareJre21Tests(unittest.TestCase):
                     info.linkname = payload.decode()
                     archive.addfile(info)
 
-    def test_extracts_realistic_jre_root_and_preserves_relative_layout(self):
+    def test_extracts_jre_and_internal_relative_symlinks(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive = root / "sample.tar.xz"
@@ -40,16 +40,22 @@ class PrepareJre21Tests(unittest.TestCase):
                 ("bin/java", "file", b"java executable"),
                 ("lib", "directory", b""),
                 ("lib/server", "directory", b""),
-                ("lib/server/libjvm.so", "file", b"test fixture bytes, not an ELF"),
+                ("lib/server/libjvm.so", "file", b"native binary test bytes"),
                 ("lib/modules", "file", b"modules"),
                 ("release", "file", b'JAVA_VERSION="21"\n'),
+                ("shared", "directory", b""),
+                ("shared/ADDITIONAL_LICENSE_INFO", "file", b"license"),
+                ("legal", "directory", b""),
+                ("legal/jdk.dynalink", "directory", b""),
+                ("legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO", "symlink", b"../shared/ADDITIONAL_LICENSE_INFO"),
             ])
 
             extracted = prepare_jre21.extract_tar_xz(archive, destination)
 
             self.assertTrue((destination / "bin/java").is_file())
             self.assertTrue((destination / "lib/server/libjvm.so").is_file())
-            self.assertEqual(4, len(extracted))
+            self.assertTrue((destination / "legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO").is_symlink())
+            self.assertEqual(5, len(extracted))
             self.assertEqual(destination, prepare_jre21.find_java_home(destination))
 
     def test_rejects_path_traversal_without_writing_outside_destination(self):
@@ -66,7 +72,7 @@ class PrepareJre21Tests(unittest.TestCase):
             self.assertFalse(outside.exists())
             self.assertFalse(destination.exists())
 
-    def test_rejects_symlink_entries(self):
+    def test_rejects_symlink_that_escapes_extraction_root(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive = root / "symlink.tar.xz"
@@ -76,12 +82,27 @@ class PrepareJre21Tests(unittest.TestCase):
                 ("bin/escape", "symlink", b"../../outside"),
             ])
 
-            with self.assertRaisesRegex(ValueError, "symbolic link rejected"):
+            with self.assertRaisesRegex(ValueError, "escapes extraction root"):
                 prepare_jre21.extract_tar_xz(archive, destination)
 
             self.assertFalse(destination.exists())
 
-    def test_rejects_hardlink_entries(self):
+    def test_rejects_absolute_symlink_target(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "absolute-link.tar.xz"
+            destination = root / "jre21"
+            self._archive(archive, [
+                ("bin", "directory", b""),
+                ("bin/escape", "symlink", b"/etc/passwd"),
+            ])
+
+            with self.assertRaisesRegex(ValueError, "Absolute TAR link target"):
+                prepare_jre21.extract_tar_xz(archive, destination)
+
+            self.assertFalse(destination.exists())
+
+    def test_rejects_hardlink_that_escapes_extraction_root(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive = root / "hardlink.tar.xz"
@@ -91,7 +112,7 @@ class PrepareJre21Tests(unittest.TestCase):
                 ("bin/escape", "hardlink", b"../outside"),
             ])
 
-            with self.assertRaisesRegex(ValueError, "hard link rejected"):
+            with self.assertRaisesRegex(ValueError, "escapes extraction root"):
                 prepare_jre21.extract_tar_xz(archive, destination)
 
             self.assertFalse(destination.exists())
